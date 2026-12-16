@@ -37,8 +37,16 @@ jobs:
           team-id: ${{ vars.BOB_TEAM_ID }}
           debug: ${{ vars.DEBUG || 'false' }}
           api-key: ${{ secrets.BOB_API_KEY || secrets.BOBSHELL_API_KEY }}
+      - name: Create GitHub App token for issues
+        id: app
+        if: steps.collect.outputs.ready == 'true' && vars.BOB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BOB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOB_APP_PRIVATE_KEY }}
+          permission-issues: write
       - name: Apply labels to issues still eligible
         if: steps.collect.outputs.ready == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ vars.BOB_APP_CLIENT_ID == '' && github.token || steps.app.outputs.token }}
         run: node .github/scripts/triage.mjs apply

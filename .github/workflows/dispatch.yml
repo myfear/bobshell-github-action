@@ -20,10 +20,8 @@ jobs:
     outputs:
       command: ${{ steps.parse.outputs.command }}
     steps:
-      - name: Match the entire comment and acknowledge the command
+      - name: Match the entire comment
         id: parse
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           command=$(jq -r '
             (.comment.body | gsub("\\A\\s+|\\s+\\z"; "")) as $body
@@ -35,10 +33,32 @@ jobs:
             | .[$body] // empty
           ' "$GITHUB_EVENT_PATH")
           [[ -n "$command" ]] || exit 0
+          echo "command=$command" >> "$GITHUB_OUTPUT"
+      - name: Create GitHub App token for issues
+        id: issue_app
+        if: steps.parse.outputs.command == 'triage' && vars.BOB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BOB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOB_APP_PRIVATE_KEY }}
+          permission-issues: write
+      - name: Create GitHub App token for pull requests
+        id: pr_app
+        if: contains(fromJSON('["review","summary"]'), steps.parse.outputs.command) && vars.BOB_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.BOB_APP_CLIENT_ID }}
+          private-key: ${{ secrets.BOB_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+      - name: Acknowledge the command
+        if: steps.parse.outputs.command != ''
+        env:
+          GH_TOKEN: ${{ vars.BOB_APP_CLIENT_ID == '' && github.token || steps.issue_app.outputs.token || steps.pr_app.outputs.token }}
+          COMMAND: ${{ steps.parse.outputs.command }}
+        run: |
           number=$(jq -r '.issue.number' "$GITHUB_EVENT_PATH")
           gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
-            -f body="Bob Shell is starting /$command." --silent
-          echo "command=$command" >> "$GITHUB_OUTPUT"
+            -f body="Bob Shell is starting /$COMMAND." --silent
 
   review:
     needs: dispatch
@@ -48,6 +68,7 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/review.yml
     secrets:
+      BOB_APP_PRIVATE_KEY: ${{ secrets.BOB_APP_PRIVATE_KEY }}
       BOB_API_KEY: ${{ secrets.BOB_API_KEY }}
       BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}
 
@@ -59,6 +80,7 @@ jobs:
       pull-requests: write
     uses: ./.github/workflows/summary.yml
     secrets:
+      BOB_APP_PRIVATE_KEY: ${{ secrets.BOB_APP_PRIVATE_KEY }}
       BOB_API_KEY: ${{ secrets.BOB_API_KEY }}
       BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}
 
@@ -70,5 +92,6 @@ jobs:
       issues: write
     uses: ./.github/workflows/triage.yml
     secrets:
+      BOB_APP_PRIVATE_KEY: ${{ secrets.BOB_APP_PRIVATE_KEY }}
       BOB_API_KEY: ${{ secrets.BOB_API_KEY }}
       BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}
