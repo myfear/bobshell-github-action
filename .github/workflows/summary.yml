@@ -28,6 +28,10 @@ jobs:
       - uses: ./.github/actions/bob-action
         with:
           prompt: /bob-summary
+          node-version: ${{ vars.NODE_VERSION || '24' }}
+          bob-version: ${{ vars.BOBSHELL_VERSION || '2.1.0' }}
+          team-id: ${{ vars.BOB_TEAM_ID }}
+          debug: ${{ vars.DEBUG || 'false' }}
           api-key: ${{ secrets.BOB_API_KEY || secrets.BOBSHELL_API_KEY }}
       - name: Publish validated summary
         env:

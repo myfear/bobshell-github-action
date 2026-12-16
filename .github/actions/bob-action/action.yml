@@ -7,17 +7,29 @@ inputs:
   api-key:
     description: IBM Bob API key
     required: true
+  node-version:
+    description: Node.js release
+    default: '24'
+  bob-version:
+    description: Bob Shell version
+    default: '2.1.0'
+  team-id:
+    description: Team ID for a general key
+    default: ''
+  debug:
+    description: Enable Bob debug level
+    default: 'false'
 runs:
   using: composite
   steps:
     - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
       with:
-        node-version: ${{ vars.NODE_VERSION || '24' }}
+        node-version: ${{ inputs.node-version || '24' }}
         package-manager-cache: false
     - name: Install Bob Shell from npm
       shell: bash
       env:
-        VERSION: ${{ vars.BOBSHELL_VERSION || '2.1.0' }}
+        VERSION: ${{ inputs.bob-version || '2.1.0' }}
       run: |
         set -euo pipefail
         [[ "$VERSION" =~ ^2\.[0-9]+\.[0-9]+$ || "$VERSION" == latest ]]
@@ -42,7 +54,7 @@ runs:
       env:
         COMMAND: ${{ inputs.prompt }}
         BOB_API_KEY: ${{ inputs.api-key }}
-        BOB_TEAM_ID: ${{ vars.BOB_TEAM_ID }}
-        BOB_DEBUG: ${{ vars.DEBUG }}
+        BOB_TEAM_ID: ${{ inputs.team-id }}
+        BOB_DEBUG: ${{ inputs.debug }}
         MCP_TOKEN: ${{ (inputs.prompt == '/bob-review' || inputs.prompt == '/bob-summary') && github.token || '' }}
       run: node "$GITHUB_ACTION_PATH/run.mjs"
