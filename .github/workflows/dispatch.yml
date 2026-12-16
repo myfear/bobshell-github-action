@@ -1,0 +1,74 @@
+name: Bob Shell dispatch
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: >-
+      github.event.comment.user.type == 'User' &&
+      (github.event.comment.author_association == 'OWNER' ||
+       (vars.BOB_OWNERS_ONLY != 'true' &&
+        contains(fromJSON('["MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    outputs:
+      command: ${{ steps.parse.outputs.command }}
+    steps:
+      - name: Match the entire comment and acknowledge the command
+        id: parse
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          command=$(jq -r '
+            (.comment.body | gsub("\\A\\s+|\\s+\\z"; "")) as $body
+            | if .issue.pull_request then
+                {"@bobshell /review": "review", "@bobshell /summary": "summary"}
+              else
+                {"@bobshell /triage": "triage"}
+              end
+            | .[$body] // empty
+          ' "$GITHUB_EVENT_PATH")
+          [[ -n "$command" ]] || exit 0
+          number=$(jq -r '.issue.number' "$GITHUB_EVENT_PATH")
+          gh api "repos/$GITHUB_REPOSITORY/issues/$number/comments" \
+            -f body="Bob Shell is starting /$command." --silent
+          echo "command=$command" >> "$GITHUB_OUTPUT"
+
+  review:
+    needs: dispatch
+    if: needs.dispatch.outputs.command == 'review'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/review.yml
+    secrets:
+      BOB_API_KEY: ${{ secrets.BOB_API_KEY }}
+      BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}
+
+  summary:
+    needs: dispatch
+    if: needs.dispatch.outputs.command == 'summary'
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: ./.github/workflows/summary.yml
+    secrets:
+      BOB_API_KEY: ${{ secrets.BOB_API_KEY }}
+      BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}
+
+  triage:
+    needs: dispatch
+    if: needs.dispatch.outputs.command == 'triage'
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/triage.yml
+    secrets:
+      BOB_API_KEY: ${{ secrets.BOB_API_KEY }}
+      BOBSHELL_API_KEY: ${{ secrets.BOBSHELL_API_KEY }}

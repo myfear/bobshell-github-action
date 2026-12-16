@@ -1,0 +1,36 @@
+name: Issue triage
+
+on:
+  workflow_call:
+    secrets:
+      BOB_API_KEY:
+        required: false
+      BOBSHELL_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  triage:
+    if: github.event_name == 'issue_comment' && !github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Collect issue and allowed labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BOB_TRIAGE_AVAILABLE_LABELS: ${{ vars.BOB_TRIAGE_AVAILABLE_LABELS }}
+        run: node .github/scripts/triage.mjs prepare
+      - uses: ./.github/actions/bob-action
+        with:
+          prompt: /bob-triage
+          api-key: ${{ secrets.BOB_API_KEY || secrets.BOBSHELL_API_KEY }}
+      - name: Apply labels and comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/triage.mjs apply
