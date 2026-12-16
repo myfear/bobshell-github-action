@@ -77,6 +77,18 @@ Under **Settings → Secrets and variables → Actions → Variables**, set the 
 
 The reusable workflows pass these settings into the composite action as inputs. Referencing `vars` directly in this action's metadata failed GitHub's template validation.
 
+### Give Bob a GitHub App identity
+
+The example uses a private GitHub App named **IBM Bob App**. GitHub displays the slug `ibm-bob-app` with an App badge and returns `ibm-bob-app[bot]` through the API. Earlier comments keep their original author. If you skip the app setup in your own copy, GitHub posts as `github-actions[bot]`.
+
+1. In your personal **Settings → Developer settings → GitHub Apps**, [register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with a unique name. Use your repository URL as the homepage, turn off webhooks, and allow installation only on your account.
+2. Grant **Read and write** for **Issues** and **Pull requests**. Leave other optional permissions off. Install the app with **Only select repositories** and choose the test repository.
+3. Generate a private key in the app settings. Store the complete PEM as the repository Actions secret `BOB_APP_PRIVATE_KEY`. From your checkout, you can run `gh secret set BOB_APP_PRIVATE_KEY < /path/to/your-app.pem`. Keep the file outside the repository.
+4. Copy the app's **Client ID** into the repository Actions variable `BOB_APP_CLIENT_ID`. Use the client ID shown in **General**. The numeric installation ID and the IBM Bob API key serve different purposes.
+5. Post a fresh command. Verify the app badge on both the acknowledgement and the result.
+
+[GitHub's token action](https://github.com/actions/create-github-app-token) creates short-lived installation tokens for the current repository. Each token requests only the permission needed for that operation. Bob and its MCP server never receive the app's signing key or publishing token. To return to the built-in identity, remove `BOB_APP_CLIENT_ID` and then remove the private key secret.
+
 **05 Pull requests**
 
 ## Check the summary and inline review
@@ -87,7 +99,7 @@ The reusable workflows pass these settings into the composite action as inputs. 
 4. In the PR's **Conversation** tab, add a new comment containing only `@bobshell /summary`. Check that the summary describes the fee on an order of exactly $50.
 5. Add a separate comment containing only `@bobshell /review`. Open **Files changed**. Look for an inline finding on the comparison and a recommendation to restore `>=`. Keep the deliberately broken PR unmerged.
 
-GitHub posts an acknowledgement before Bob runs. The summary and review appear under `github-actions[bot]`. Wording can vary. Check the input, fee, and line number.
+The workflow posts an acknowledgement before Bob runs. Wording can vary. Check the input, fee, and line number.
 
 **06 Issues**
 
@@ -137,6 +149,8 @@ The wrapper checks the process exit code and requires a successful result object
 | --- | --- |
 | No workflow run | Confirm Actions is enabled, the workflow is on the default branch, and you created a new conversation comment. Edits and inline review comments use different events. |
 | The dispatcher or every Bob job is skipped | Check the comment author's association, the exact command, and whether the target is an issue or a PR. |
+| The author is `github-actions[bot]` or token creation fails | Check the client ID variable, full PEM secret, selected repository, and app permissions. Once a client ID is configured, a token error stops the job. |
+| An extra skipped run appears after an app comment | GitHub sends another comment event. The dispatcher ignores bot accounts, so the reply cannot start a second Bob session. |
 | Bob fails after installation | Verify the key value, its expiration, and the team ID for a general key. Check that the installed version matches the pin. |
 | The PR changed while Bob worked | Post a fresh command so the review covers the current head. |
 | The sweep finds no issues | Check the open issues and the exact spelling of `status/needs-triage`. |
